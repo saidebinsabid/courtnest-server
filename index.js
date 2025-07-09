@@ -96,6 +96,34 @@ app.post('/courts', async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 });
+
+app.patch('/courts/:id', async (req, res) => {
+  const courtId = req.params.id;
+  const { image, type, slotTimes, price } = req.body;
+
+  try {
+    const updateFields = {};
+    if (image) updateFields.image = image;
+    if (type) updateFields.type = type;
+    if (slotTimes) updateFields.slotTimes = slotTimes;
+    if (price) updateFields.price = parseFloat(price);
+
+    const result = await courtsCollection.updateOne(
+      { _id: new ObjectId(courtId) },
+      { $set: updateFields }
+    );
+
+    if (result.modifiedCount === 0) {
+      return res.status(404).json({ message: 'Court not found or no change detected' });
+    }
+
+    res.status(200).json({ message: 'Court updated successfully' });
+  } catch (error) {
+    console.error('PATCH /courts/:id error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
     // User GET Api
     app.get("/users/:email/role", async (req, res) => {
       const email = req.params.email;
