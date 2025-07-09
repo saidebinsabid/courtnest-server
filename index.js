@@ -24,6 +24,31 @@ async function run() {
   try {
     const db = client.db("courtNestDB");
     const usersCollection = db.collection("users");
+
+    // User GET Api
+    app.get("/users/:email/role", async (req, res) => {
+      const email = req.params.email;
+
+      if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+
+      try {
+        const user = await usersCollection.findOne({ email });
+
+        if (!user) {
+          return res
+            .status(404)
+            .json({ message: "User not found", role: null });
+        }
+
+        return res.status(200).json({ role: user.role || "user" });
+      } catch (error) {
+        console.error("GET /users/:email/role error:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
     // User POST Api
     app.post("/users", async (req, res) => {
       const { name, email, photoURL } = req.body;
@@ -46,12 +71,10 @@ async function run() {
 
           await usersCollection.updateOne({ email }, { $set: updateData });
 
-          return res
-            .status(200)
-            .json({
-              message: "Login time and photo updated if changed",
-              userExists: true,
-            });
+          return res.status(200).json({
+            message: "Login time and photo updated if changed",
+            userExists: true,
+          });
         } else {
           const newUser = {
             name,
