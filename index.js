@@ -124,6 +124,23 @@ app.patch('/courts/:id', async (req, res) => {
   }
 });
 
+app.delete('/courts/:id', async (req, res) => {
+  const courtId = req.params.id;
+
+  try {
+    const result = await courtsCollection.deleteOne({ _id: new ObjectId(courtId) });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ message: 'Court not found' });
+    }
+
+    res.status(200).json({ message: 'Court deleted successfully', deletedCount: result.deletedCount });
+  } catch (error) {
+    console.error('DELETE /courts/:id error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
     // User GET Api
     app.get("/users/:email/role", async (req, res) => {
       const email = req.params.email;
