@@ -1,7 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
-const { MongoClient, ServerApiVersion } = require("mongodb");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 dotenv.config();
 
 const app = express();
@@ -24,10 +24,64 @@ async function run() {
   try {
     const db = client.db("courtNestDB");
     const usersCollection = db.collection("users");
+    const courtsCollection = db.collection('courts');
 
+    const verifyFBToken = async (req, res, next) => {
+            const authHeader = req.headers.authorization;
+            if (!authHeader) {
+                return res.status(401).send({ message: 'unauthorized access' })
+            }
+            const token = authHeader.split(' ')[1];
+            if (!token) {
+                return res.status(401).send({ message: 'unauthorized access' })
+            }
+
+            // verify the token
+            try {
+                const decoded = await admin.auth().verifyIdToken(token);
+                req.decoded = decoded;
+                next();
+            }
+            catch (error) {
+                return res.status(403).send({ message: 'forbidden access' })
+            }
+        }
+
+
+
+// POST /courts
+app.post('/courts', async (req, res) => {
+  try {
+    const { image, type, slots, price } = req.body;
+
+    if (!image || !type || !slots || !price) {
+      return res.status(400).json({ message: "All fields are required" });
+    }
+
+    // Slots expected to be an array of strings
+    if (!Array.isArray(slots) || slots.length === 0) {
+      return res.status(400).json({ message: "Slots must be a non-empty array" });
+    }
+
+    const newCourt = {
+      image,
+      type,
+      slots,
+      price,
+      created_at: new Date(),
+    };
+
+    const result = await courtsCollection.insertOne(newCourt);
+    res.status(201).json({ message: "Court added successfully", courtId: result.insertedId });
+  } catch (error) {
+    console.error("POST /courts error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
     // User GET Api
     app.get("/users/:email/role", async (req, res) => {
       const email = req.params.email;
+      // console.log(email);
 
       if (!email) {
         return res.status(400).json({ message: "Email is required" });
@@ -35,6 +89,7 @@ async function run() {
 
       try {
         const user = await usersCollection.findOne({ email });
+        // console.log(user);
 
         if (!user) {
           return res
@@ -42,7 +97,8 @@ async function run() {
             .json({ message: "User not found", role: null });
         }
 
-        return res.status(200).json({ role: user.role || "user" });
+        const role = user.role === "admin" || user.role === "member" ? user.role : "user";
+        return res.status(200).json({ role });
       } catch (error) {
         console.error("GET /users/:email/role error:", error);
         res.status(500).json({ message: "Server error" });
@@ -50,50 +106,42 @@ async function run() {
     });
 
     // User POST Api
-    app.post("/users", async (req, res) => {
-      const { name, email, photoURL } = req.body;
+app.post("/users", async (req, res) => {
+  const { name, email, photoURL } = req.body;
 
-      if (!name || !email) {
-        return res
-          .status(400)
-          .json({ message: "Name and email are required." });
-      }
+  if (!email) {
+    return res.status(400).json({ message: "Email is required" });
+  }
 
-      try {
-        const now = new Date();
-        const existingUser = await usersCollection.findOne({ email });
+  try {
+    const existingUser = await usersCollection.findOne({ email });
 
-        if (existingUser) {
-          const updateData = { last_log_in: now };
-          if (photoURL && photoURL !== existingUser.photoURL) {
-            updateData.photoURL = photoURL;
-          }
+    if (existingUser) {
+      // Only update last login time
+      await usersCollection.updateOne(
+        { email },
+        { $set: { last_log_in: new Date() } }
+      );
+    } else {
+      // Insert new user
+      await usersCollection.insertOne({
+        name: name || "No Name",
+        email,
+        photoURL: photoURL || "",
+        role: "user",
+        registerd_at: new Date(),
+        last_log_in: new Date(),
+      });
+    }
 
-          await usersCollection.updateOne({ email }, { $set: updateData });
+    res.status(200).json({ message: "User saved or updated" });
+  } catch (error) {
+    console.error("User save error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
 
-          return res.status(200).json({
-            message: "Login time and photo updated if changed",
-            userExists: true,
-          });
-        } else {
-          const newUser = {
-            name,
-            email,
-            photoURL: photoURL || "",
-            role: "user",
-            register_at: now,
-            last_log_in: now,
-          };
-          await usersCollection.insertOne(newUser);
-          return res
-            .status(201)
-            .json({ message: "User registered", userExists: false });
-        }
-      } catch (error) {
-        console.error("POST /users error:", error);
-        res.status(500).json({ message: "Server error" });
-      }
-    });
+
 
     await client.db("admin").command({ ping: 1 });
     console.log(
