@@ -47,7 +47,25 @@ async function run() {
             }
         }
 
+        // GET /courts?category=some_category
+app.get('/courts', async (req, res) => {
+  try {
+    const category = req.query.category;
 
+    // If category is "all" or not provided, return all courts
+    let query = {};
+    if (category && category !== 'all') {
+      // Note: You send categories like "tennis" => match with type case-insensitive
+      query = { type: { $regex: new RegExp(`^${category}$`, 'i') } };
+    }
+
+    const courts = await courtsCollection.find(query).toArray();
+    res.status(200).json(courts);
+  } catch (error) {
+    console.error("GET /courts error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
 
 // POST /courts
 app.post('/courts', async (req, res) => {
