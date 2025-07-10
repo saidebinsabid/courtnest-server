@@ -70,32 +70,61 @@ app.get('/courts', async (req, res) => {
 // POST /courts
 app.post('/courts', async (req, res) => {
   try {
-    const { image, type, slots, price } = req.body;
+    const {
+      image,
+      name,
+      description,
+      type,
+      courtId,
+      surface,
+      environment,
+      capacity,
+      slotDuration,
+      slots,
+      closedDays,
+      status,
+      amenities,
+      price
+    } = req.body;
 
-    if (!image || !type || !slots || !price) {
-      return res.status(400).json({ message: "All fields are required" });
+    if (
+      !image || !name || !description || !type || !courtId || !surface ||
+      !environment || !capacity || !slotDuration || !slots || !status || !price
+    ) {
+      return res.status(400).json({ message: "All required fields must be provided" });
     }
 
-    // Slots expected to be an array of strings
     if (!Array.isArray(slots) || slots.length === 0) {
       return res.status(400).json({ message: "Slots must be a non-empty array" });
     }
 
     const newCourt = {
       image,
+      name,
+      description,
       type,
+      courtId,
+      surface,
+      environment,
+      capacity: parseInt(capacity),
+      slotDuration,
       slots,
-      price,
+      closedDays: Array.isArray(closedDays) ? closedDays : [],
+      status,
+      amenities: Array.isArray(amenities) ? amenities : [],
+      price: parseFloat(price),
       created_at: new Date(),
     };
 
     const result = await courtsCollection.insertOne(newCourt);
     res.status(201).json({ message: "Court added successfully", courtId: result.insertedId });
+
   } catch (error) {
     console.error("POST /courts error:", error);
     res.status(500).json({ message: "Server error" });
   }
 });
+
 
 app.patch('/courts/:id', async (req, res) => {
   const courtId = req.params.id;
