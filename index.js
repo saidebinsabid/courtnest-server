@@ -46,6 +46,20 @@ async function run() {
       }
     };
 
+    app.get("/courts/details", async (req, res) => {
+      try {
+        // Only fetch courts where status is 'Available'
+        const courts = await courtsCollection
+          .find({ status: "Available" })
+          .toArray();
+
+        res.status(200).json(courts);
+      } catch (error) {
+        console.error("GET /courts/details error:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
     // GET /courts?category=some_category
     app.get("/courts", async (req, res) => {
       try {
@@ -130,12 +144,10 @@ async function run() {
         };
 
         const result = await courtsCollection.insertOne(newCourt);
-        res
-          .status(201)
-          .json({
-            message: "Court added successfully",
-            courtId: result.insertedId,
-          });
+        res.status(201).json({
+          message: "Court added successfully",
+          courtId: result.insertedId,
+        });
       } catch (error) {
         console.error("POST /courts error:", error);
         res.status(500).json({ message: "Server error" });
@@ -208,12 +220,10 @@ async function run() {
           return res.status(404).json({ message: "Court not found" });
         }
 
-        res
-          .status(200)
-          .json({
-            message: "Court deleted successfully",
-            deletedCount: result.deletedCount,
-          });
+        res.status(200).json({
+          message: "Court deleted successfully",
+          deletedCount: result.deletedCount,
+        });
       } catch (error) {
         console.error("DELETE /courts/:id error:", error);
         res.status(500).json({ message: "Server error" });
