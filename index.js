@@ -231,6 +231,24 @@ async function run() {
       }
     });
 
+    // GET bookings by email (if email query is provided)
+app.get('/bookings', async (req, res) => {
+  const email = req.query.email;
+  let filter = {};
+  if (email) {
+    filter = { userEmail: email };
+  }
+
+  try {
+    const bookings = await bookingsCollection.find(filter).toArray();
+    res.status(200).json(bookings);
+  } catch (error) {
+    console.error("Error fetching bookings:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+
     // GET /bookings
 app.get('/bookings', async (req, res) => {
   try {
