@@ -47,6 +47,14 @@ async function run() {
       }
     };
 
+    // GET user Info
+app.get("/users/:email", async (req, res) => {
+  const email = req.params.email;
+  const user = await usersCollection.findOne({ email });
+  res.send(user);
+});
+
+
     app.get("/courts/details", async (req, res) => {
       try {
         // Only fetch courts where status is 'Available'
@@ -333,6 +341,27 @@ app.get('/bookings', async (req, res) => {
   }
 });
 
+
+//DELETE booking court request
+app.delete("/bookings/:id", async (req, res) => {
+  const bookingId = req.params.id;
+
+  try {
+    const result = await bookingsCollection.deleteOne({
+      _id: new ObjectId(bookingId),
+    });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ message: "Booking not found." });
+    }
+
+    res.status(200).json({ message: "Booking deleted successfully." });
+  } catch (error) {
+    console.error("Error deleting booking:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 //PATCH upadte booking status
 app.patch("/bookings/approve/:id", async (req, res) => {
   const bookingId = req.params.id;
@@ -349,14 +378,19 @@ app.patch("/bookings/approve/:id", async (req, res) => {
       { $set: { status: "approved" } }
     );
 
-    // Update user role to "member"
+    // Update user role to "member" and set member_since
     const userUpdate = await usersCollection.updateOne(
       { email },
-      { $set: { role: "member" } }
+      {
+        $set: {
+          role: "member",
+          member_since: new Date().toISOString() // ✅ Universal date
+        },
+      }
     );
 
     res.status(200).json({
-      message: "Booking approved and user role updated.",
+      message: "Booking approved and user promoted to member.",
       bookingUpdate,
       userUpdate,
     });
@@ -365,6 +399,7 @@ app.patch("/bookings/approve/:id", async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 });
+
 
 
 
