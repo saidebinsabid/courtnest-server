@@ -248,6 +248,25 @@ app.get('/bookings', async (req, res) => {
   }
 });
 
+// DELETE specific booking
+app.delete("/bookings/:id", async (req, res) => {
+  const bookingId = req.params.id;
+  try {
+    const result = await bookingsCollection.deleteOne({
+      _id: new ObjectId(bookingId),
+    });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ message: "Booking not found." });
+    }
+
+    res.status(200).json({ message: "Booking deleted successfully." });
+  } catch (error) {
+    console.error("Error deleting booking:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 
     // GET /bookings
 app.get('/bookings', async (req, res) => {
