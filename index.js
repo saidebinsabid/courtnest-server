@@ -296,6 +296,40 @@ app.get('/bookings', async (req, res) => {
   }
 });
 
+//PATCH upadte booking status
+app.patch("/bookings/approve/:id", async (req, res) => {
+  const bookingId = req.params.id;
+  const { email } = req.body;
+
+  if (!email) {
+    return res.status(400).json({ message: "User email is required." });
+  }
+
+  try {
+    // Update booking status
+    const bookingUpdate = await bookingsCollection.updateOne(
+      { _id: new ObjectId(bookingId) },
+      { $set: { status: "approved" } }
+    );
+
+    // Update user role to "member"
+    const userUpdate = await usersCollection.updateOne(
+      { email },
+      { $set: { role: "member" } }
+    );
+
+    res.status(200).json({
+      message: "Booking approved and user role updated.",
+      bookingUpdate,
+      userUpdate,
+    });
+  } catch (error) {
+    console.error("Error approving booking:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+
 
 
 
