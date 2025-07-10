@@ -24,151 +24,201 @@ async function run() {
   try {
     const db = client.db("courtNestDB");
     const usersCollection = db.collection("users");
-    const courtsCollection = db.collection('courts');
+    const courtsCollection = db.collection("courts");
 
     const verifyFBToken = async (req, res, next) => {
-            const authHeader = req.headers.authorization;
-            if (!authHeader) {
-                return res.status(401).send({ message: 'unauthorized access' })
-            }
-            const token = authHeader.split(' ')[1];
-            if (!token) {
-                return res.status(401).send({ message: 'unauthorized access' })
-            }
+      const authHeader = req.headers.authorization;
+      if (!authHeader) {
+        return res.status(401).send({ message: "unauthorized access" });
+      }
+      const token = authHeader.split(" ")[1];
+      if (!token) {
+        return res.status(401).send({ message: "unauthorized access" });
+      }
 
-            // verify the token
-            try {
-                const decoded = await admin.auth().verifyIdToken(token);
-                req.decoded = decoded;
-                next();
-            }
-            catch (error) {
-                return res.status(403).send({ message: 'forbidden access' })
-            }
-        }
-
-        // GET /courts?category=some_category
-app.get('/courts', async (req, res) => {
-  try {
-    const category = req.query.category;
-
-    // If category is "all" or not provided, return all courts
-    let query = {};
-    if (category && category !== 'all') {
-      // Note: You send categories like "tennis" => match with type case-insensitive
-      query = { type: { $regex: new RegExp(`^${category}$`, 'i') } };
-    }
-
-    const courts = await courtsCollection.find(query).toArray();
-    res.status(200).json(courts);
-  } catch (error) {
-    console.error("GET /courts error:", error);
-    res.status(500).json({ message: "Server error" });
-  }
-});
-
-// POST /courts
-app.post('/courts', async (req, res) => {
-  try {
-    const {
-      image,
-      name,
-      description,
-      type,
-      courtId,
-      surface,
-      environment,
-      capacity,
-      slotDuration,
-      slots,
-      closedDays,
-      status,
-      amenities,
-      price
-    } = req.body;
-
-    if (
-      !image || !name || !description || !type || !courtId || !surface ||
-      !environment || !capacity || !slotDuration || !slots || !status || !price
-    ) {
-      return res.status(400).json({ message: "All required fields must be provided" });
-    }
-
-    if (!Array.isArray(slots) || slots.length === 0) {
-      return res.status(400).json({ message: "Slots must be a non-empty array" });
-    }
-
-    const newCourt = {
-      image,
-      name,
-      description,
-      type,
-      courtId,
-      surface,
-      environment,
-      capacity: parseInt(capacity),
-      slotDuration,
-      slots,
-      closedDays: Array.isArray(closedDays) ? closedDays : [],
-      status,
-      amenities: Array.isArray(amenities) ? amenities : [],
-      price: parseFloat(price),
-      created_at: new Date(),
+      // verify the token
+      try {
+        const decoded = await admin.auth().verifyIdToken(token);
+        req.decoded = decoded;
+        next();
+      } catch (error) {
+        return res.status(403).send({ message: "forbidden access" });
+      }
     };
 
-    const result = await courtsCollection.insertOne(newCourt);
-    res.status(201).json({ message: "Court added successfully", courtId: result.insertedId });
+    // GET /courts?category=some_category
+    app.get("/courts", async (req, res) => {
+      try {
+        const category = req.query.category;
 
-  } catch (error) {
-    console.error("POST /courts error:", error);
-    res.status(500).json({ message: "Server error" });
-  }
-});
+        // If category is "all" or not provided, return all courts
+        let query = {};
+        if (category && category !== "all") {
+          // Note: You send categories like "tennis" => match with type case-insensitive
+          query = { type: { $regex: new RegExp(`^${category}$`, "i") } };
+        }
 
+        const courts = await courtsCollection.find(query).toArray();
+        res.status(200).json(courts);
+      } catch (error) {
+        console.error("GET /courts error:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
 
-app.patch('/courts/:id', async (req, res) => {
-  const courtId = req.params.id;
-  const { image, type, slotTimes, price } = req.body;
+    // POST /courts
+    app.post("/courts", async (req, res) => {
+      try {
+        const {
+          image,
+          name,
+          description,
+          type,
+          courtId,
+          surface,
+          environment,
+          capacity,
+          slotDuration,
+          slots,
+          closedDays,
+          status,
+          amenities,
+          price,
+        } = req.body;
 
-  try {
-    const updateFields = {};
-    if (image) updateFields.image = image;
-    if (type) updateFields.type = type;
-    if (slotTimes) updateFields.slotTimes = slotTimes;
-    if (price) updateFields.price = parseFloat(price);
+        if (
+          !image ||
+          !name ||
+          !description ||
+          !type ||
+          !courtId ||
+          !surface ||
+          !environment ||
+          !capacity ||
+          !slotDuration ||
+          !slots ||
+          !status ||
+          !price
+        ) {
+          return res
+            .status(400)
+            .json({ message: "All required fields must be provided" });
+        }
 
-    const result = await courtsCollection.updateOne(
-      { _id: new ObjectId(courtId) },
-      { $set: updateFields }
-    );
+        if (!Array.isArray(slots) || slots.length === 0) {
+          return res
+            .status(400)
+            .json({ message: "Slots must be a non-empty array" });
+        }
 
-    if (result.modifiedCount === 0) {
-      return res.status(404).json({ message: 'Court not found or no change detected' });
-    }
+        const newCourt = {
+          image,
+          name,
+          description,
+          type,
+          courtId,
+          surface,
+          environment,
+          capacity: parseInt(capacity),
+          slotDuration,
+          slots,
+          closedDays: Array.isArray(closedDays) ? closedDays : [],
+          status,
+          amenities: Array.isArray(amenities) ? amenities : [],
+          price: parseFloat(price),
+          created_at: new Date(),
+        };
 
-    res.status(200).json({ message: 'Court updated successfully' });
-  } catch (error) {
-    console.error('PATCH /courts/:id error:', error);
-    res.status(500).json({ message: 'Server error' });
-  }
-});
+        const result = await courtsCollection.insertOne(newCourt);
+        res
+          .status(201)
+          .json({
+            message: "Court added successfully",
+            courtId: result.insertedId,
+          });
+      } catch (error) {
+        console.error("POST /courts error:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
 
-app.delete('/courts/:id', async (req, res) => {
-  const courtId = req.params.id;
+    //  PATCH /courts
+    app.patch("/courts/:id", async (req, res) => {
+      const courtId = req.params.id;
+      const {
+        image,
+        name,
+        description,
+        type,
+        surface,
+        environment,
+        capacity,
+        slotDuration,
+        slots,
+        closedDays,
+        amenities,
+        status,
+        price,
+      } = req.body;
 
-  try {
-    const result = await courtsCollection.deleteOne({ _id: new ObjectId(courtId) });
+      try {
+        const updateFields = {};
 
-    if (result.deletedCount === 0) {
-      return res.status(404).json({ message: 'Court not found' });
-    }
+        if (image) updateFields.image = image;
+        if (name) updateFields.name = name;
+        if (description) updateFields.description = description;
+        if (type) updateFields.type = type;
+        if (surface) updateFields.surface = surface;
+        if (environment) updateFields.environment = environment;
+        if (capacity !== undefined) updateFields.capacity = parseInt(capacity);
+        if (slotDuration) updateFields.slotDuration = slotDuration;
+        if (slots) updateFields.slots = Array.isArray(slots) ? slots : [];
+        if (closedDays)
+          updateFields.closedDays = Array.isArray(closedDays) ? closedDays : [];
+        if (amenities)
+          updateFields.amenities = Array.isArray(amenities) ? amenities : [];
+        if (status) updateFields.status = status;
+        if (price !== undefined) updateFields.price = parseFloat(price);
 
-    res.status(200).json({ message: 'Court deleted successfully', deletedCount: result.deletedCount });
-  } catch (error) {
-    console.error('DELETE /courts/:id error:', error);
-    res.status(500).json({ message: 'Server error' });
-  }
-});
+        const result = await courtsCollection.updateOne(
+          { _id: new ObjectId(courtId) },
+          { $set: updateFields }
+        );
+
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: "Court not found" });
+        }
+
+        res.status(200).json({ message: "Court updated successfully" });
+      } catch (error) {
+        console.error("PATCH /courts/:id error:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+    app.delete("/courts/:id", async (req, res) => {
+      const courtId = req.params.id;
+
+      try {
+        const result = await courtsCollection.deleteOne({
+          _id: new ObjectId(courtId),
+        });
+
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: "Court not found" });
+        }
+
+        res
+          .status(200)
+          .json({
+            message: "Court deleted successfully",
+            deletedCount: result.deletedCount,
+          });
+      } catch (error) {
+        console.error("DELETE /courts/:id error:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
 
     // User GET Api
     app.get("/users/:email/role", async (req, res) => {
@@ -189,7 +239,8 @@ app.delete('/courts/:id', async (req, res) => {
             .json({ message: "User not found", role: null });
         }
 
-        const role = user.role === "admin" || user.role === "member" ? user.role : "user";
+        const role =
+          user.role === "admin" || user.role === "member" ? user.role : "user";
         return res.status(200).json({ role });
       } catch (error) {
         console.error("GET /users/:email/role error:", error);
@@ -198,42 +249,40 @@ app.delete('/courts/:id', async (req, res) => {
     });
 
     // User POST Api
-app.post("/users", async (req, res) => {
-  const { name, email, photoURL } = req.body;
+    app.post("/users", async (req, res) => {
+      const { name, email, photoURL } = req.body;
 
-  if (!email) {
-    return res.status(400).json({ message: "Email is required" });
-  }
+      if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
 
-  try {
-    const existingUser = await usersCollection.findOne({ email });
+      try {
+        const existingUser = await usersCollection.findOne({ email });
 
-    if (existingUser) {
-      // Only update last login time
-      await usersCollection.updateOne(
-        { email },
-        { $set: { last_log_in: new Date() } }
-      );
-    } else {
-      // Insert new user
-      await usersCollection.insertOne({
-        name: name || "No Name",
-        email,
-        photoURL: photoURL || "",
-        role: "user",
-        registerd_at: new Date(),
-        last_log_in: new Date(),
-      });
-    }
+        if (existingUser) {
+          // Only update last login time
+          await usersCollection.updateOne(
+            { email },
+            { $set: { last_log_in: new Date() } }
+          );
+        } else {
+          // Insert new user
+          await usersCollection.insertOne({
+            name: name || "No Name",
+            email,
+            photoURL: photoURL || "",
+            role: "user",
+            registerd_at: new Date(),
+            last_log_in: new Date(),
+          });
+        }
 
-    res.status(200).json({ message: "User saved or updated" });
-  } catch (error) {
-    console.error("User save error:", error);
-    res.status(500).json({ message: "Server error" });
-  }
-});
-
-
+        res.status(200).json({ message: "User saved or updated" });
+      } catch (error) {
+        console.error("User save error:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
 
     await client.db("admin").command({ ping: 1 });
     console.log(
