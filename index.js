@@ -25,6 +25,7 @@ async function run() {
     const db = client.db("courtNestDB");
     const usersCollection = db.collection("users");
     const courtsCollection = db.collection("courts");
+    const bookingsCollection = db.collection("bookings");
 
     const verifyFBToken = async (req, res, next) => {
       const authHeader = req.headers.authorization;
@@ -229,6 +230,61 @@ async function run() {
         res.status(500).json({ message: "Server error" });
       }
     });
+
+    // Booking post api
+    app.post("/bookings", async (req, res) => {
+  try {
+    const {
+      courtId,
+      courtName,
+      userEmail,
+      userName,
+      courtType,
+      date,
+      slots,
+      totalPrice,
+    } = req.body;
+
+    // Check required fields
+    if (
+      !courtId ||
+      !courtName ||
+      !userEmail ||
+      !userName ||
+      !courtType ||
+      !date ||
+      !Array.isArray(slots) ||
+      slots.length === 0 ||
+      !totalPrice
+    ) {
+      return res.status(400).json({ message: "Missing required fields." });
+    }
+
+    const newBooking = {
+      courtId: new ObjectId(courtId),
+      courtName,
+      userEmail,
+      userName,
+      courtType,
+      date,
+      slots,
+      totalPrice: parseFloat(totalPrice),
+      status: "pending", // initial status before admin approval
+      created_at: new Date(),
+    };
+
+    const result = await bookingsCollection.insertOne(newBooking);
+
+    res.status(201).json({
+      message: "Booking request submitted.",
+      bookingId: result.insertedId,
+    });
+  } catch (error) {
+    console.error("POST /bookings error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 
     // User GET Api
     app.get("/users/:email/role", async (req, res) => {
