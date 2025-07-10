@@ -231,6 +231,17 @@ async function run() {
       }
     });
 
+    // GET /bookings
+app.get('/bookings', async (req, res) => {
+  try {
+    const bookings = await bookingsCollection.find().sort({ created_at: -1 }).toArray();
+    res.status(200).json(bookings);
+  } catch (error) {
+    console.error('❌ Error fetching bookings:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
     // Booking post api
     app.post("/bookings", async (req, res) => {
   try {
@@ -284,6 +295,9 @@ async function run() {
     res.status(500).json({ message: "Server error" });
   }
 });
+
+
+
 
 
     // User GET Api
