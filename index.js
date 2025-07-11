@@ -289,6 +289,30 @@ app.get('/bookings', async (req, res) => {
   }
 });
 
+
+// GET single approved booking
+app.get("/bookings/approved", async (req, res) => {
+  try {
+    const approvedBookings = await bookingsCollection
+      .find({ status: "approved" })
+      .toArray();
+
+    res.status(200).json(approvedBookings);
+  } catch (error) {
+    console.error("GET all approved bookings error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+
+// GET approved booking by ID for payment
+app.get("/bookings/approved/:id", async (req, res) => {
+  const { id } = req.params;
+  const booking = await bookingsCollection.findOne({ _id: new ObjectId(id), status: "approved" });
+  res.send(booking);
+});
+
+
 // DELETE specific booking
 app.delete("/bookings/:id", async (req, res) => {
   const bookingId = req.params.id;
