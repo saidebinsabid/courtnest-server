@@ -435,6 +435,23 @@ app.patch("/bookings/reject/:id", async (req, res) => {
 });
 
 
+// Get all users
+app.get("/users", async (req, res) => {
+  const role = req.query.role;
+  const query = role ? { role } : {};
+  const users = await usersCollection.find(query).toArray();
+  res.json(users);
+});
+
+// Delete a user
+app.delete("/users/:id", async (req, res) => {
+  const id = req.params.id;
+  const result = await usersCollection.deleteOne({ _id: new ObjectId(id) });
+  res.json(result);
+});
+
+
+
 
 
 
