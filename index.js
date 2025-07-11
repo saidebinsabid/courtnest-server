@@ -54,6 +54,39 @@ app.get("/users/:email", async (req, res) => {
   res.send(user);
 });
 
+//GET admin Info
+app.get("/admin-stats", async (req, res) => {
+  try {
+    const adminEmail = req.query?.email;
+
+    // 1. Get admin info
+    const admin = await usersCollection.findOne({ email: adminEmail });
+
+    // 2. Count total users
+    const totalUsers = await usersCollection.countDocuments();
+
+    // 3. Count total members (assuming role is "member")
+    const totalMembers = await usersCollection.countDocuments({ role: "member" });
+
+    // 4. Count total courts
+    const totalCourts = await courtsCollection.countDocuments();
+
+    res.status(200).json({
+      name: admin?.name,
+      email: admin?.email,
+      photoURL: admin?.photoURL,
+      "registerd_at": { "$date": { "$numberLong": "1752085618436" } },
+      totalUsers,
+      totalMembers,
+      totalCourts,
+    });
+  } catch (error) {
+    console.error("GET /admin-stats error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+
 
     app.get("/courts/details", async (req, res) => {
       try {
@@ -282,7 +315,7 @@ app.get('/bookings', async (req, res) => {
     const bookings = await bookingsCollection.find().sort({ created_at: -1 }).toArray();
     res.status(200).json(bookings);
   } catch (error) {
-    console.error('❌ Error fetching bookings:', error);
+    console.error('Error fetching bookings:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -342,26 +375,6 @@ app.get('/bookings', async (req, res) => {
 });
 
 
-//DELETE booking court request
-app.delete("/bookings/:id", async (req, res) => {
-  const bookingId = req.params.id;
-
-  try {
-    const result = await bookingsCollection.deleteOne({
-      _id: new ObjectId(bookingId),
-    });
-
-    if (result.deletedCount === 0) {
-      return res.status(404).json({ message: "Booking not found." });
-    }
-
-    res.status(200).json({ message: "Booking deleted successfully." });
-  } catch (error) {
-    console.error("Error deleting booking:", error);
-    res.status(500).json({ message: "Server error" });
-  }
-});
-
 //PATCH upadte booking status
 app.patch("/bookings/approve/:id", async (req, res) => {
   const bookingId = req.params.id;
@@ -400,6 +413,26 @@ app.patch("/bookings/approve/:id", async (req, res) => {
   }
 });
 
+// PATCH: Reject booking request
+app.patch("/bookings/reject/:id", async (req, res) => {
+  const bookingId = req.params.id;
+
+  try {
+    const result = await bookingsCollection.updateOne(
+      { _id: new ObjectId(bookingId) },
+      { $set: { status: "rejected" } }
+    );
+
+    if (result.modifiedCount === 0) {
+      return res.status(404).json({ message: "Booking not found or already rejected." });
+    }
+
+    res.status(200).json({ message: "Booking status updated to rejected." });
+  } catch (error) {
+    console.error("Error rejecting booking:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
 
 
 
