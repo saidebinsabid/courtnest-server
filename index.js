@@ -704,6 +704,25 @@ app.delete("/coupons/:id", async (req, res) => {
   res.send(result);
 });
 
+
+// GET /announcements?category=Update(user)
+app.get("/upadte-announcements", async (req, res) => {
+  try {
+    const category = req.query.category;
+    const query = category ? { category } : {};
+    const announcements = await announcementCollection
+      .find(query)
+      .sort({ created_at: -1 })
+      .toArray();
+
+    res.send(announcements);
+  } catch (error) {
+    console.error("Error fetching announcements:", error);
+    res.status(500).send({ message: "Server Error" });
+  }
+});
+
+
 // Get all announcements(admin)
 app.get("/announcements", async (req, res) => {
   try {
