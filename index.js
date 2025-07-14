@@ -2,15 +2,31 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
-const admin = require("firebase-admin");
 dotenv.config();
+const admin = require("firebase-admin");
+
+const jwt = require("jsonwebtoken");
+const secret = process.env.JWT_SECRET;
+const expiresIn = "7d";
+const cookieParser = require("cookie-parser");
+
+// const crypto = require('crypto');
+// const secret = crypto.randomBytes(65).toString('hex');
+// console.log('Your 65-byte secret:', secret);
+
 const stripe = require("stripe")(process.env.PAYMENT_GATEWAY_KEY);
 
 const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(cors());
+app.use(
+  cors({
+    origin: "https://courtnest.netlify.app/",
+    credentials: true,
+  })
+);
 app.use(express.json());
+app.use(cookieParser());
 
 const serviceAccount = require("./courtnest-client-firebase-adminsdk-fbsvc-486992b5eb.json");
 
@@ -37,27 +53,72 @@ async function run() {
     const couponsCollection = db.collection("coupons");
     const announcementCollection = db.collection("newAnnouncement");
 
-    const verifyFBToken = async (req, res, next) => {
-      const authHeader = req.headers.authorization;
-      if (!authHeader) {
-        return res.status(401).send({ message: "unauthorized access" });
-      }
-      const token = authHeader.split(" ")[1];
+    //   const authHeader = req.headers.authorization;
+    //   if (!authHeader) {
+    //     console.log("No Authorization header");
+    //     return res.status(401).send({ message: "unauthorized access" });
+    //   }
+
+    //   const token = authHeader.split(" ")[1];
+    //   if (!token) {
+    //     console.log("No token found in header");
+    //     return res.status(401).send({ message: "unauthorized access" });
+    //   }
+
+    //   try {
+    //     const decoded = await admin.auth().verifyIdToken(token);
+    //     console.log("Token decoded:", decoded);
+    //     if (!decoded.email) {
+    //       const firebaseUser = await admin.auth().getUser(decoded.uid);
+    //       req.decoded = { email: firebaseUser.email, uid: decoded.uid };
+    //     } else {
+    //       req.decoded = decoded;
+    //     }
+    //     next();
+    //   } catch (error) {
+    //     console.error("Token verification failed:", error.message);
+    //     return res.status(403).send({ message: "forbidden access" });
+    //   }
+    // };
+
+    // const verifyFBToken = async (req, res, next) => {
+    //   const authHeader = req.headers.authorization;
+    //   if (!authHeader) {
+    //     return res.status(401).send({ message: "unauthorized access" });
+    //   }
+    //   const token = authHeader.split(" ")[1];
+    //   if (!token) {
+    //     return res.status(401).send({ message: "unauthorized access" });
+    //   }
+
+    //   // verify the token
+    //   try {
+    //     const decoded = await admin.auth().verifyIdToken(token);
+    //     req.decoded = decoded;
+    //     next();
+    //   } catch (error) {
+    //     return res.status(403).send({ message: "forbidden access" });
+    //   }
+    // };
+
+    const verifyJWT = (req, res, next) => {
+      const token = req.cookies?.accessToken;
       if (!token) {
         return res.status(401).send({ message: "unauthorized access" });
       }
 
-      // verify the token
-      try {
-        const decoded = await admin.auth().verifyIdToken(token);
+      jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+        if (err) {
+          return res.status(403).send({ message: "forbidden access" });
+        }
         req.decoded = decoded;
         next();
-      } catch (error) {
-        return res.status(403).send({ message: "forbidden access" });
-      }
+      });
     };
+
     const verifyAdmin = async (req, res, next) => {
       const email = req.decoded.email;
+      // console.log("Decoded email:", email);
       const query = { email };
       const user = await usersCollection.findOne(query);
       if (!user || user.role !== "admin") {
@@ -65,7 +126,6 @@ async function run() {
       }
       next();
     };
-
     const verifyMember = async (req, res, next) => {
       const email = req.decoded.email;
       const query = { email };
@@ -75,25 +135,63 @@ async function run() {
       }
       next();
     };
-    const verifyUser = async (req, res, next) => {
+    const verifyUserOrMember = async (req, res, next) => {
       const email = req.decoded.email;
       const query = { email };
       const user = await usersCollection.findOne(query);
-      if (!user || user.role !== "user") {
+      if (!user || (user.role !== "user" && user.role !== "member")) {
+        return res.status(403).send({ message: "forbidden access" });
+      }
+      next();
+    };
+    const verifyAdminOrMember = async (req, res, next) => {
+      const email = req.decoded.email;
+      const query = { email };
+      const user = await usersCollection.findOne(query);
+      if (!user || (user.role !== "admin" && user.role !== "member")) {
         return res.status(403).send({ message: "forbidden access" });
       }
       next();
     };
 
-    // GET user Info
-    app.get("/users/:email", async (req, res) => {
+    app.get("/logout", (req, res) => {
+  res
+    .clearCookie("token", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "Lax", // or "None" if using cross-origin cookies
+    })
+    .json({ message: "Logged out successfully" });
+});
+
+    // Endpoint to issue JWT after Firebase login
+    app.post("/jwt", async (req, res) => {
+      const { email } = req.body;
+      const user = await usersCollection.findOne({ email });
+      if (!user) {
+        return res.status(401).send({ message: "User not found" });
+      }
+
+      const token = jwt.sign({ email }, secret, { expiresIn });
+
+      res
+        .cookie("accessToken", token, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "strict",
+        })
+        .send({ success: true });
+    });
+
+    // GET user Info(common all)
+    app.get("/users/:email", verifyJWT, async (req, res) => {
       const email = req.params.email;
       const user = await usersCollection.findOne({ email });
       res.send(user);
     });
 
     //GET admin Info for profile(admin)
-    app.get("/admin-stats", async (req, res) => {
+    app.get("/admin-stats", verifyJWT, verifyAdmin, async (req, res) => {
       try {
         const adminEmail = req.query?.email;
         const admin = await usersCollection.findOne({ email: adminEmail });
@@ -132,8 +230,97 @@ async function run() {
       }
     });
 
+
+
+// GET announcements with optional filtering by category and startDate(common)
+app.get("/recent-event-announcements", async (req, res) => {
+  try {
+    const { category, startDate } = req.query;
+
+    const query = {};
+
+    if (category) {
+      query.category = category;
+    }
+
+    if (startDate) {
+      query.startDate = { $gte: startDate };
+    }
+
+    const events = await announcementCollection
+      .find(query)
+      .sort({ startDate: 1 }) // Ascending: soonest first
+      .limit(10)
+      .toArray();
+
+    res.status(200).json(events);
+  } catch (error) {
+    console.error("Error fetching announcements:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+
+    //GET All coupon details(common)
+app.get("/active-coupon", async (req, res) => {
+  try {
+    const today = new Date();
+    let coupons = await couponsCollection.find({ status: "active" }).toArray();
+    coupons = coupons.map(coupon => {
+      return {
+        ...coupon,
+        startDate:
+          typeof coupon.startDate === "string"
+            ? new Date(coupon.startDate)
+            : coupon.startDate,
+        endDate:
+          typeof coupon.endDate === "string"
+            ? new Date(coupon.endDate)
+            : coupon.endDate,
+      };
+    });
+    coupons = coupons.filter(coupon => coupon.endDate >= today);
+    coupons.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    res.json(coupons);
+  } catch (err) {
+    console.error("Error fetching active coupons:", err.message);
+    res.status(500).json({ error: "Server Error" });
+  }
+});
+
+//GET All Announcement(common)
+app.get('/public-announcements', async (req, res) => {
+  try {
+    const category = req.query.category;
+    const filter = {};
+
+    if (category && category !== "All") {
+      filter.category = category;
+    }
+
+    const announcements = await db
+      .collection("newAnnouncement")
+      .find(filter)
+      .sort({ created_at: -1 })
+      .toArray();
+
+    const count = announcements.length;
+
+    res.status(200).json({
+      count,
+      data: announcements,
+    });
+  } catch (error) {
+    console.error("Error fetching announcements:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+
+
     // GET courts category(admin)
-    app.get("/courts", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.get("/courts", verifyJWT, verifyAdmin, async (req, res) => {
       try {
         const category = req.query.category;
         let query = {};
@@ -149,7 +336,7 @@ async function run() {
     });
 
     // POST add a new court(admin)
-    app.post("/courts", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.post("/courts", verifyJWT, verifyAdmin, async (req, res) => {
       try {
         const {
           image,
@@ -223,7 +410,7 @@ async function run() {
     });
 
     //  PATCH update a courts(admin)
-    app.patch("/courts/:id", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.patch("/courts/:id", verifyJWT, verifyAdmin, async (req, res) => {
       const courtId = req.params.id;
       const {
         image,
@@ -277,7 +464,7 @@ async function run() {
     });
 
     // DELETE a court(admin)
-    app.delete("/courts/:id", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.delete("/courts/:id", verifyJWT, verifyAdmin, async (req, res) => {
       const courtId = req.params.id;
 
       try {
@@ -299,8 +486,8 @@ async function run() {
       }
     });
 
-    // GET bookings by email (if email query is provided)(user)
-    app.get("/bookings", verifyFBToken, verifyUser, async (req, res) => {
+    // GET bookings by email (if email query is provided)(user/member)
+    app.get("/bookings", verifyJWT, async (req, res) => {
       const email = req.query.email;
       let filter = {};
       if (email) {
@@ -317,46 +504,36 @@ async function run() {
     });
 
     // GET single approved booking(admin)
-    app.get(
-      "/bookings/approved",
-      verifyFBToken,
-      verifyAdmin,
-      async (req, res) => {
-        try {
-          const approvedBookings = await bookingsCollection
-            .find({ status: "approved" })
-            .toArray();
+    app.get("/bookings/approved", verifyJWT, verifyAdmin, async (req, res) => {
+      try {
+        const approvedBookings = await bookingsCollection
+          .find({ status: "approved" })
+          .toArray();
 
-          res.status(200).json(approvedBookings);
-        } catch (error) {
-          console.error("GET all approved bookings error:", error);
-          res.status(500).json({ message: "Server error" });
-        }
+        res.status(200).json(approvedBookings);
+      } catch (error) {
+        console.error("GET all approved bookings error:", error);
+        res.status(500).json({ message: "Server error" });
       }
-    );
+    });
 
     // GET All confirmed bookings(Admin)
-    app.get(
-      "/bookings/confirmed",
-      verifyFBToken,
-      verifyAdmin,
-      async (req, res) => {
-        try {
-          const confirmed = await bookingsCollection
-            .find({ status: "confirmed" })
-            .toArray();
-          res.status(200).json(confirmed);
-        } catch (error) {
-          console.error("GET /bookings/confirmed error:", error);
-          res.status(500).json({ message: "Server error" });
-        }
+    app.get("/bookings/confirmed", verifyJWT, verifyAdmin, async (req, res) => {
+      try {
+        const confirmed = await bookingsCollection
+          .find({ status: "confirmed" })
+          .toArray();
+        res.status(200).json(confirmed);
+      } catch (error) {
+        console.error("GET /bookings/confirmed error:", error);
+        res.status(500).json({ message: "Server error" });
       }
-    );
+    });
 
     // GET All his/her confirmed bookings(Member)
     app.get(
       "/bookings/member-confirmed",
-      verifyFBToken,
+      verifyJWT,
       verifyMember,
       async (req, res) => {
         const email = req.query.email;
@@ -382,7 +559,7 @@ async function run() {
     // GET approved booking by ID for payment(member)
     app.get(
       "/bookings/approved/:id",
-      verifyFBToken,
+      verifyJWT,
       verifyMember,
       async (req, res) => {
         const { id } = req.params;
@@ -395,7 +572,7 @@ async function run() {
     );
 
     // POST coupon to get discount (member)
-    app.post("/apply-coupon", verifyFBToken, verifyMember, async (req, res) => {
+    app.post("/apply-coupon", verifyJWT, verifyMember, async (req, res) => {
       try {
         const { code, bookingAmount } = req.body;
 
@@ -452,53 +629,53 @@ async function run() {
     });
 
     // GET  bookings/payments vai email (member)
-    app.get(
-      "/bookings/payments",
-      verifyFBToken,
-      verifyMember,
+    app.get("/bookings/payments", verifyJWT, verifyMember, async (req, res) => {
+      const email = req.query.email;
+
+      if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+
+      try {
+        const payments = await bookingsCollection
+          .find({ paid: true, userEmail: email })
+          .sort({ paidAt: -1 })
+          .toArray();
+
+        res.status(200).json(payments);
+      } catch (error) {
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+    // DELETE specific booking(user/member)
+    app.delete(
+      "/bookings/:id",
+      verifyJWT,
+      verifyUserOrMember,
       async (req, res) => {
-        const email = req.query.email;
-
-        if (!email) {
-          return res.status(400).json({ message: "Email is required" });
-        }
-
+        const bookingId = req.params.id;
         try {
-          const payments = await bookingsCollection
-            .find({ paid: true, userEmail: email })
-            .sort({ paidAt: -1 })
-            .toArray();
+          const result = await bookingsCollection.deleteOne({
+            _id: new ObjectId(bookingId),
+          });
 
-          res.status(200).json(payments);
+          if (result.deletedCount === 0) {
+            return res.status(404).json({ message: "Booking not found." });
+          }
+
+          res.status(200).json({ message: "Booking deleted successfully." });
         } catch (error) {
+          console.error("Error deleting booking:", error);
           res.status(500).json({ message: "Server error" });
         }
       }
     );
 
-    // DELETE specific booking(user/member)
-    app.delete("/bookings/:id", verifyFBToken, async (req, res) => {
-      const bookingId = req.params.id;
-      try {
-        const result = await bookingsCollection.deleteOne({
-          _id: new ObjectId(bookingId),
-        });
-
-        if (result.deletedCount === 0) {
-          return res.status(404).json({ message: "Booking not found." });
-        }
-
-        res.status(200).json({ message: "Booking deleted successfully." });
-      } catch (error) {
-        console.error("Error deleting booking:", error);
-        res.status(500).json({ message: "Server error" });
-      }
-    });
-
     // GET bookings court approved(membeer)
     app.get(
       "/bookings/member-approved",
-      verifyFBToken,
+      verifyJWT,
       verifyMember,
       async (req, res) => {
         const email = req.query.email;
@@ -519,8 +696,21 @@ async function run() {
       }
     );
 
+    // GET bookings(user/member)
+    app.get("/bookings", verifyJWT, verifyUserOrMember,  async (req, res) => {
+      try {
+        const bookings = await bookingsCollection
+          .find()
+          .sort({ created_at: -1 })
+          .toArray();
+        res.status(200).json(bookings);
+      } catch (error) {
+        console.error("Error fetching bookings:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
     // GET bookings(admin)
-    app.get("/bookings", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.get("/bookings-request", verifyJWT, verifyAdmin,  async (req, res) => {
       try {
         const bookings = await bookingsCollection
           .find()
@@ -533,8 +723,8 @@ async function run() {
       }
     });
 
-    // Post Booking request(admin)
-    app.post("/bookings", async (req, res) => {
+    // Post Booking request(user/member)
+    app.post("/bookings", verifyJWT, verifyUserOrMember, async (req, res) => {
       try {
         const {
           courtId,
@@ -588,7 +778,7 @@ async function run() {
     //Approved booking(admin)
     app.patch(
       "/bookings/approve/:id",
-      verifyFBToken,
+      verifyJWT,
       verifyAdmin,
       async (req, res) => {
         const bookingId = req.params.id;
@@ -627,7 +817,7 @@ async function run() {
     //Reject booking(admin)
     app.patch(
       "/bookings/reject/:id",
-      verifyFBToken,
+      verifyJWT,
       verifyAdmin,
       async (req, res) => {
         const bookingId = req.params.id;
@@ -655,22 +845,24 @@ async function run() {
     );
 
     // GET all users / Filter by role(admin)
-    app.get("/users", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.get("/users", verifyJWT, verifyAdmin, async (req, res) => {
       const role = req.query.role;
       const query = role ? { role } : {};
       const users = await usersCollection.find(query).toArray();
+      console.log(users);
+
       res.json(users);
     });
 
     // Delete user by ID(admin)
-    app.delete("/users/:id", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.delete("/users/:id", verifyJWT, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const result = await usersCollection.deleteOne({ _id: new ObjectId(id) });
       res.json(result);
     });
 
-    // GET user by role(admin)
-    app.get("/users/:email/role", verifyFBToken, async (req, res) => {
+    // GET user by role
+    app.get("/users/:email/role", async (req, res) => {
       const email = req.params.email;
       if (!email) {
         return res.status(400).json({ message: "Email is required" });
@@ -693,7 +885,7 @@ async function run() {
     });
 
     // Create or Update user
-    app.post("/users", verifyFBToken, async (req, res) => {
+    app.post("/users", async (req, res) => {
       const { name, email, photoURL } = req.body;
 
       if (!email) {
@@ -727,7 +919,7 @@ async function run() {
     });
 
     // GET all coupon(admin)
-    app.get("/coupons", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.get("/coupons", verifyJWT, verifyAdmin, async (req, res) => {
       const coupons = await db
         .collection("coupons")
         .find()
@@ -737,7 +929,7 @@ async function run() {
     });
 
     // POST a new coupon(admin)
-    app.post("/coupons", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.post("/coupons", verifyJWT, verifyAdmin, async (req, res) => {
       const data = req.body;
       const exists = await db
         .collection("coupons")
@@ -749,7 +941,7 @@ async function run() {
     });
 
     // PATCH to upadte a coupon(admin)
-    app.patch("/coupons/:id", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.patch("/coupons/:id", verifyJWT, verifyAdmin, async (req, res) => {
       const { id } = req.params;
       const updateData = { ...req.body };
       delete updateData._id;
@@ -779,7 +971,7 @@ async function run() {
     });
 
     // DELETE to update a coupon(admin)
-    app.delete("/coupons/:id", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.delete("/coupons/:id", verifyJWT, verifyAdmin, async (req, res) => {
       const { id } = req.params;
       const result = await db
         .collection("coupons")
@@ -804,8 +996,8 @@ async function run() {
       }
     });
 
-    // Get all announcements(admin)
-    app.get("/announcements", verifyFBToken, verifyAdmin, async (req, res) => {
+    // Get all announcements(admin/member)
+    app.get("/announcements", verifyJWT, verifyAdminOrMember, async (req, res) => {
       try {
         const announcements = await announcementCollection
           .find()
@@ -819,7 +1011,7 @@ async function run() {
     });
 
     // Create a new announcement(admin)
-    app.post("/announcements", verifyFBToken, verifyAdmin, async (req, res) => {
+    app.post("/announcements", verifyJWT, verifyAdmin, async (req, res) => {
       const newAnnouncement = req.body;
 
       if (
@@ -852,7 +1044,7 @@ async function run() {
     // Update announcement by ID(admin)
     app.patch(
       "/announcements/:id",
-      verifyFBToken,
+      verifyJWT,
       verifyAdmin,
       async (req, res) => {
         const { id } = req.params;
@@ -883,7 +1075,7 @@ async function run() {
     // Delete announcement by ID(admin)
     app.delete(
       "/announcements/:id",
-      verifyFBToken,
+      verifyJWT,
       verifyAdmin,
       async (req, res) => {
         const { id } = req.params;
@@ -908,7 +1100,7 @@ async function run() {
     );
 
     // After pay Booking collection upadte API(member when pay)(member)
-    app.post("/payments", verifyFBToken, verifyMember, async (req, res) => {
+    app.post("/payments", verifyJWT, verifyMember, async (req, res) => {
       const { bookingId, email, amount, transactionId, method } = req.body;
 
       if (!bookingId || !email || !transactionId || !amount || !method) {
@@ -951,7 +1143,11 @@ async function run() {
     });
 
     // create Stripe Payment Intent (member)
-    app.post("/create-payment-intent", verifyFBToken, verifyMember, async (req, res) => {
+    app.post(
+      "/create-payment-intent",
+      verifyJWT,
+      verifyMember,
+      async (req, res) => {
         const { amount, bookingId } = req.body;
 
         if (!amount || !bookingId) {
