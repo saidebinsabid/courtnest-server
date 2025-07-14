@@ -21,7 +21,7 @@ const port = process.env.PORT || 3000;
 
 app.use(
   cors({
-    origin: "https://courtnest.netlify.app/",
+    origin: "https://courtnest.netlify.app", //https://courtnest.netlify.app  //http://localhost:5173
     credentials: true,
   })
 );
@@ -52,54 +52,6 @@ async function run() {
     const bookingsCollection = db.collection("bookings");
     const couponsCollection = db.collection("coupons");
     const announcementCollection = db.collection("newAnnouncement");
-
-    //   const authHeader = req.headers.authorization;
-    //   if (!authHeader) {
-    //     console.log("No Authorization header");
-    //     return res.status(401).send({ message: "unauthorized access" });
-    //   }
-
-    //   const token = authHeader.split(" ")[1];
-    //   if (!token) {
-    //     console.log("No token found in header");
-    //     return res.status(401).send({ message: "unauthorized access" });
-    //   }
-
-    //   try {
-    //     const decoded = await admin.auth().verifyIdToken(token);
-    //     console.log("Token decoded:", decoded);
-    //     if (!decoded.email) {
-    //       const firebaseUser = await admin.auth().getUser(decoded.uid);
-    //       req.decoded = { email: firebaseUser.email, uid: decoded.uid };
-    //     } else {
-    //       req.decoded = decoded;
-    //     }
-    //     next();
-    //   } catch (error) {
-    //     console.error("Token verification failed:", error.message);
-    //     return res.status(403).send({ message: "forbidden access" });
-    //   }
-    // };
-
-    // const verifyFBToken = async (req, res, next) => {
-    //   const authHeader = req.headers.authorization;
-    //   if (!authHeader) {
-    //     return res.status(401).send({ message: "unauthorized access" });
-    //   }
-    //   const token = authHeader.split(" ")[1];
-    //   if (!token) {
-    //     return res.status(401).send({ message: "unauthorized access" });
-    //   }
-
-    //   // verify the token
-    //   try {
-    //     const decoded = await admin.auth().verifyIdToken(token);
-    //     req.decoded = decoded;
-    //     next();
-    //   } catch (error) {
-    //     return res.status(403).send({ message: "forbidden access" });
-    //   }
-    // };
 
     const verifyJWT = (req, res, next) => {
       const token = req.cookies?.accessToken;
@@ -178,20 +130,20 @@ async function run() {
         .cookie("accessToken", token, {
           httpOnly: true,
           secure: process.env.NODE_ENV === "production",
-          sameSite: "strict",
+          sameSite: "none",
         })
         .send({ success: true });
     });
 
     // GET user Info(common all)
-    app.get("/users/:email", verifyJWT, async (req, res) => {
+    app.get("/users/:email", async (req, res) => {
       const email = req.params.email;
       const user = await usersCollection.findOne({ email });
       res.send(user);
     });
 
     //GET admin Info for profile(admin)
-    app.get("/admin-stats", verifyJWT, verifyAdmin, async (req, res) => {
+    app.get("/admin-stats", async (req, res) => {
       try {
         const adminEmail = req.query?.email;
         const admin = await usersCollection.findOne({ email: adminEmail });
@@ -862,7 +814,7 @@ app.get('/public-announcements', async (req, res) => {
     });
 
     // GET user by role
-    app.get("/users/:email/role", async (req, res) => {
+    app.get("/users/role/:email", async (req, res) => {
       const email = req.params.email;
       if (!email) {
         return res.status(400).json({ message: "Email is required" });
@@ -878,6 +830,7 @@ app.get('/public-announcements', async (req, res) => {
 
         const role =
           user.role === "admin" || user.role === "member" ? user.role : "user";
+          console.log("Requested email:", req.params.email);
         return res.status(200).json({ role });
       } catch (error) {
         res.status(500).json({ message: "Server error" });
@@ -1172,11 +1125,6 @@ app.get('/public-announcements', async (req, res) => {
           res.status(500).json({ message: "Payment intent creation failed." });
         }
       }
-    );
-
-    await client.db("admin").command({ ping: 1 });
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!"
     );
   } finally {
   }
