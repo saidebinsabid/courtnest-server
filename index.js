@@ -21,7 +21,7 @@ const port = process.env.PORT || 3000;
 
 app.use(
   cors({
-    origin: "https://courtnest.netlify.app", //https://courtnest.netlify.app  //http://localhost:5173
+    origin: ["http://localhost:5173", "https://courtnest.netlify.app"],
     credentials: true,
   })
 );
@@ -88,14 +88,23 @@ async function run() {
       next();
     };
     const verifyUserOrMember = async (req, res, next) => {
-      const email = req.decoded.email;
-      const query = { email };
-      const user = await usersCollection.findOne(query);
-      if (!user || (user.role !== "user" && user.role !== "member")) {
-        return res.status(403).send({ message: "forbidden access" });
-      }
-      next();
-    };
+  const email = req.decoded.email;
+  console.log("Decoded email:", email);
+  const user = await usersCollection.findOne({ email });
+
+  if (!user) {
+    // console.log("User not found");
+  } else {
+    // console.log("User role:", user.role); 
+  }
+
+  if (!user || (user.role !== "user" && user.role !== "member")) {
+    return res.status(403).send({ message: "forbidden access" });
+  }
+
+  next();
+};
+
     const verifyAdminOrMember = async (req, res, next) => {
       const email = req.decoded.email;
       const query = { email };
@@ -118,22 +127,23 @@ async function run() {
 
     // Endpoint to issue JWT after Firebase login
     app.post("/jwt", async (req, res) => {
-      const { email } = req.body;
-      const user = await usersCollection.findOne({ email });
-      if (!user) {
-        return res.status(401).send({ message: "User not found" });
-      }
+  const { email } = req.body;
+  const user = await usersCollection.findOne({ email });
+  if (!user) {
+    return res.status(401).send({ message: "User not found" });
+  }
 
-      const token = jwt.sign({ email }, secret, { expiresIn });
+  const token = jwt.sign({ email }, process.env.JWT_SECRET, { expiresIn: "1h" });
 
-      res
-        .cookie("accessToken", token, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === "production",
-          sameSite: "none",
-        })
-        .send({ success: true });
-    });
+  res
+    .cookie("accessToken", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "none",
+    })
+    .send({ success: true });
+});
+
 
     // GET user Info(common all)
     app.get("/users/:email", async (req, res) => {
@@ -822,11 +832,9 @@ app.get('/public-announcements', async (req, res) => {
 
       try {
         const user = await usersCollection.findOne({ email });
-        if (!user) {
-          return res
-            .status(404)
-            .json({ message: "User not found", role: null });
-        }
+       if (!user) {
+  return res.status(200).json({ role: "user" });
+}
 
         const role =
           user.role === "admin" || user.role === "member" ? user.role : "user";
@@ -838,38 +846,41 @@ app.get('/public-announcements', async (req, res) => {
     });
 
     // Create or Update user
-    app.post("/users", async (req, res) => {
-      const { name, email, photoURL } = req.body;
+app.post("/users", async (req, res) => {
+  const { name, email, photoURL } = req.body;
 
-      if (!email) {
-        return res.status(400).json({ message: "Email is required" });
-      }
+  if (!email) {
+    return res.status(400).json({ message: "Email is required" });
+  }
 
-      try {
-        const existingUser = await usersCollection.findOne({ email });
+  try {
+    const updateDoc = {
+      $setOnInsert: {
+        role: "user",
+        registered_at: new Date(),
+      },
+      $set: {
+        name: name || "No Name",
+        photoURL: photoURL || "",
+        last_log_in: new Date(),
+      },
+    };
 
-        if (existingUser) {
-          await usersCollection.updateOne(
-            { email },
-            { $set: { last_log_in: new Date() } }
-          );
-        } else {
-          await usersCollection.insertOne({
-            name: name || "No Name",
-            email,
-            photoURL: photoURL || "",
-            role: "user",
-            registerd_at: new Date(),
-            last_log_in: new Date(),
-          });
-        }
+    const result = await usersCollection.updateOne(
+      { email },
+      updateDoc,
+      { upsert: true }
+    );
 
-        res.status(200).json({ message: "User saved or updated" });
-      } catch (error) {
-        console.error("User save error:", error);
-        res.status(500).json({ message: "Server error" });
-      }
-    });
+    return res
+      .status(200)
+      .json({ message: result.upsertedCount ? "User created" : "User updated" });
+  } catch (error) {
+    console.error("Error saving/updating user:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
 
     // GET all coupon(admin)
     app.get("/coupons", verifyJWT, verifyAdmin, async (req, res) => {
